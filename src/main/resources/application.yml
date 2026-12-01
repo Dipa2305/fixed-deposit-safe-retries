@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: fd-service
+
+server:
+  port: 8080
+
+# The bank we call. The fake bank runs inside this same app, but we still call it over HTTP.
+bank:
+  base-url: http://localhost:${server.port}/fake-bank
+  connect-timeout: 1s
+  read-timeout: 2s          # wait at most 2 s for the bank's answer
+  circuit-breaker:
+    failure-threshold: 5    # 5 failed bank calls in a row (503 or timeout) ...
+    open-duration: 30s      # ... stop calling the bank for 30 s
+
+deposit:
+  min-amount: 10
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,bankcircuit
