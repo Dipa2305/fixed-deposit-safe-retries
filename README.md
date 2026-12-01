@@ -113,6 +113,10 @@ curl -i http://localhost:8080/v1/deposits/<transactionRef>
 # Circuit breaker state (bonus)
 curl http://localhost:8080/actuator/bankcircuit
 ```
+### Postman
+
+Import `postman/fd-safe-retries.postman_collection.json` and run it with the Collection Runner (app running on port 8080). Every scenario has automatic checks.
+
 
 ## Scenarios covered by tests
 

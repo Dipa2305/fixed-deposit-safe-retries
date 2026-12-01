@@ -1,0 +1,773 @@
+{
+  "info": {
+    "name": "FD Safe Retries",
+    "description": "Requests for every assignment scenario. Run the whole collection with the Collection Runner. Scenarios 6-7 open the circuit breaker for 30 s, so they run last.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Valid request -> 200 SUCCESS",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"run\", Date.now().toString());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "pm.test(\"SUCCESS with FD number\", () => { pm.expect(r.status).to.eql(\"SUCCESS\"); pm.expect(r.fdAccountNumber).to.match(/^FD/); });",
+              "pm.test(\"account masked\", () => pm.expect(r.maskedSourceAccount).to.eql(\"XXXXXXXX7890\"));",
+              "pm.collectionVariables.set(\"ref1\", r.transactionRef); pm.collectionVariables.set(\"fd1\", r.fdAccountNumber);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{run}}-001"
+          },
+          {
+            "key": "X-Client-Id",
+            "value": "novio"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerRef\": \"CUST-1001\", \"sourceAccount\": \"501234567890\", \"amount\": 25000, \"tenureMonths\": 12}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "2. Same key again -> same result",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"same FD, no second create\", () => { const r = pm.response.json(); pm.expect(r.transactionRef).to.eql(pm.collectionVariables.get(\"ref1\")); pm.expect(r.fdAccountNumber).to.eql(pm.collectionVariables.get(\"fd1\")); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{run}}-001"
+          },
+          {
+            "key": "X-Client-Id",
+            "value": "novio"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerRef\": \"CUST-1001\", \"sourceAccount\": \"501234567890\", \"amount\": 25000, \"tenureMonths\": 12}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "3. Amount 13 -> FAILED INSUFFICIENT_FUNDS",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"FAILED, INSUFFICIENT_FUNDS\", () => { const r = pm.response.json(); pm.expect(r.status).to.eql(\"FAILED\"); pm.expect(r.reasonCode).to.eql(\"INSUFFICIENT_FUNDS\"); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{run}}-013"
+          },
+          {
+            "key": "X-Client-Id",
+            "value": "novio"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerRef\": \"CUST-1001\", \"sourceAccount\": \"501234567890\", \"amount\": 13, \"tenureMonths\": 12}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "3b. Amount 13 retry -> same FAILED",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"still FAILED\", () => pm.expect(pm.response.json().reasonCode).to.eql(\"INSUFFICIENT_FUNDS\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{run}}-013"
+          },
+          {
+            "key": "X-Client-Id",
+            "value": "novio"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerRef\": \"CUST-1001\", \"sourceAccount\": \"501234567890\", \"amount\": 13, \"tenureMonths\": 12}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "4. Amount 999 (slow bank) -> 202 PENDING",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 202\", () => pm.response.to.have.status(202));",
+              "const r = pm.response.json();",
+              "pm.test(\"PENDING with ref\", () => { pm.expect(r.status).to.eql(\"PENDING\"); pm.expect(r.transactionRef).to.have.lengthOf(20); });",
+              "pm.collectionVariables.set(\"ref4\", r.transactionRef);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{run}}-999"
+          },
+          {
+            "key": "X-Client-Id",
+            "value": "novio"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerRef\": \"CUST-1001\", \"sourceAccount\": \"501234567890\", \"amount\": 999, \"tenureMonths\": 12}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "5. Retry of 4 -> 200 SUCCESS via status API",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"SUCCESS with same ref\", () => { const r = pm.response.json(); pm.expect(r.status).to.eql(\"SUCCESS\"); pm.expect(r.transactionRef).to.eql(pm.collectionVariables.get(\"ref4\")); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{run}}-999"
+          },
+          {
+            "key": "X-Client-Id",
+            "value": "novio"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerRef\": \"CUST-1001\", \"sourceAccount\": \"501234567890\", \"amount\": 999, \"tenureMonths\": 12}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "8. Invalid input -> 400 field errors HARD",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"field errors, HARD\", () => { const r = pm.response.json(); pm.expect(r.rejectType).to.eql(\"HARD\"); pm.expect(r.errors.map(e => e.field)).to.have.members([\"customerRef\",\"sourceAccount\",\"amount\",\"tenureMonths\"]); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{run}}-bad"
+          },
+          {
+            "key": "X-Client-Id",
+            "value": "novio"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerRef\": \"\", \"sourceAccount\": \"12AB\", \"amount\": 5.5, \"tenureMonths\": 3}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "9. Missing Idempotency-Key -> 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"header error\", () => pm.expect(pm.response.json().errors[0].field).to.eql(\"Idempotency-Key\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Client-Id",
+            "value": "novio"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerRef\": \"CUST-1001\", \"sourceAccount\": \"501234567890\", \"amount\": 25000, \"tenureMonths\": 12}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "10. Unknown ref -> 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits/FD000000000000000000",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits",
+            "FD000000000000000000"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Status of deposit from step 1",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"SUCCESS\", () => pm.expect(pm.response.json().status).to.eql(\"SUCCESS\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits/{{ref1}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits",
+            "{{ref1}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "6. Amount 500 (bank down) #1 -> 503 SOFT",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 503\", () => pm.response.to.have.status(503));",
+              "pm.test(\"BANK_UNAVAILABLE, SOFT\", () => { const r = pm.response.json(); pm.expect(r.reasonCode).to.eql(\"BANK_UNAVAILABLE\"); pm.expect(r.rejectType).to.eql(\"SOFT\"); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{run}}-500-1"
+          },
+          {
+            "key": "X-Client-Id",
+            "value": "novio"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerRef\": \"CUST-1001\", \"sourceAccount\": \"501234567890\", \"amount\": 500, \"tenureMonths\": 12}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "6. Amount 500 (bank down) #2 -> 503 SOFT",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 503\", () => pm.response.to.have.status(503));",
+              "pm.test(\"BANK_UNAVAILABLE, SOFT\", () => { const r = pm.response.json(); pm.expect(r.reasonCode).to.eql(\"BANK_UNAVAILABLE\"); pm.expect(r.rejectType).to.eql(\"SOFT\"); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{run}}-500-2"
+          },
+          {
+            "key": "X-Client-Id",
+            "value": "novio"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerRef\": \"CUST-1001\", \"sourceAccount\": \"501234567890\", \"amount\": 500, \"tenureMonths\": 12}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "6. Amount 500 (bank down) #3 -> 503 SOFT",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 503\", () => pm.response.to.have.status(503));",
+              "pm.test(\"BANK_UNAVAILABLE, SOFT\", () => { const r = pm.response.json(); pm.expect(r.reasonCode).to.eql(\"BANK_UNAVAILABLE\"); pm.expect(r.rejectType).to.eql(\"SOFT\"); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{run}}-500-3"
+          },
+          {
+            "key": "X-Client-Id",
+            "value": "novio"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerRef\": \"CUST-1001\", \"sourceAccount\": \"501234567890\", \"amount\": 500, \"tenureMonths\": 12}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "6. Amount 500 (bank down) #4 -> 503 SOFT",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 503\", () => pm.response.to.have.status(503));",
+              "pm.test(\"BANK_UNAVAILABLE, SOFT\", () => { const r = pm.response.json(); pm.expect(r.reasonCode).to.eql(\"BANK_UNAVAILABLE\"); pm.expect(r.rejectType).to.eql(\"SOFT\"); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{run}}-500-4"
+          },
+          {
+            "key": "X-Client-Id",
+            "value": "novio"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerRef\": \"CUST-1001\", \"sourceAccount\": \"501234567890\", \"amount\": 500, \"tenureMonths\": 12}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "6. Amount 500 (bank down) #5 -> 503 SOFT",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 503\", () => pm.response.to.have.status(503));",
+              "pm.test(\"BANK_UNAVAILABLE, SOFT\", () => { const r = pm.response.json(); pm.expect(r.reasonCode).to.eql(\"BANK_UNAVAILABLE\"); pm.expect(r.rejectType).to.eql(\"SOFT\"); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{run}}-500-5"
+          },
+          {
+            "key": "X-Client-Id",
+            "value": "novio"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerRef\": \"CUST-1001\", \"sourceAccount\": \"501234567890\", \"amount\": 500, \"tenureMonths\": 12}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "7. After 5 failures -> 503 immediately",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 503\", () => pm.response.to.have.status(503));",
+              "pm.test(\"answered fast, bank not called\", () => pm.expect(pm.response.responseTime).to.be.below(500));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{run}}-after-breaker"
+          },
+          {
+            "key": "X-Client-Id",
+            "value": "novio"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"customerRef\": \"CUST-1001\", \"sourceAccount\": \"501234567890\", \"amount\": 25000, \"tenureMonths\": 12}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/v1/deposits",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "deposits"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Circuit breaker state -> OPEN",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"OPEN\", () => pm.expect(pm.response.json().state).to.eql(\"OPEN\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/actuator/bankcircuit",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "actuator",
+            "bankcircuit"
+          ]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "run",
+      "value": ""
+    },
+    {
+      "key": "ref1",
+      "value": ""
+    },
+    {
+      "key": "fd1",
+      "value": ""
+    },
+    {
+      "key": "ref4",
+      "value": ""
+    }
+  ]
+}
