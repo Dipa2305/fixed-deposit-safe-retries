@@ -2,7 +2,7 @@ package com.dipali.fd.service;
 
 import org.springframework.stereotype.Component;
 
-/** Hides an account number except its last 4 digits: 501234567890 -> XXXXXXXX7890. */
+/** Masks all but the last 4 digits of an account number. */
 @Component
 public class AccountMasker {
 

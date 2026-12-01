@@ -15,13 +15,8 @@ import com.dipali.fd.error.BankTimeoutException;
 import com.dipali.fd.error.DepositNotFoundException;
 
 /**
- * The safe-retry logic. The service stores nothing: the bank is the only source of truth.
- *
- *   1. Build the transactionRef from client id + Idempotency-Key (same request -> same ref).
- *   2. Ask the bank's status API about that ref.
- *      Found     -> return the bank's result, do NOT call create.
- *      Not found -> call create once (never retried automatically).
- *   3. If create times out -> 202 PENDING; the caller can retry or check status later.
+ * Creates deposits idempotently: checks the bank's status API for the derived ref first
+ * and only calls create when the bank has no record of it.
  */
 @Service
 public class DepositService {
@@ -44,7 +39,6 @@ public class DepositService {
         String ref = refGenerator.generate(clientId, idempotencyKey);
         String masked = accountMasker.mask(request.sourceAccount());
 
-        // First time or retry: ask the bank what it already knows about this ref.
         Optional<BankFdResponse> existing = bankConnector.findTransaction(ref);
         if (existing.isPresent()) {
             return new DepositResult(OK, toResponse(existing.get(), masked));
@@ -56,10 +50,9 @@ public class DepositService {
             BankFdResponse created = bankConnector.createFd(bankRequest);
             return new DepositResult(OK, toResponse(created, masked));
         } catch (BankTimeoutException e) {
-            // The bank may still have opened the FD. Don't guess: report PENDING with the ref.
             return new DepositResult(ACCEPTED, pending(ref, masked));
         } catch (BankDuplicateException e) {
-            // Another request with the same key created it a moment ago: return what the bank has.
+            // concurrent request with the same key created it first
             return bankConnector.findTransaction(ref)
                     .map(found -> new DepositResult(OK, toResponse(found, masked)))
                     .orElseGet(() -> new DepositResult(ACCEPTED, pending(ref, masked)));
@@ -67,7 +60,7 @@ public class DepositService {
     }
 
     public DepositResponse getDeposit(String transactionRef) {
-        // We store nothing, so the source account is unknown here: maskedSourceAccount is null.
+        // source account isn't known here (no local storage)
         return bankConnector.findTransaction(transactionRef)
                 .map(found -> toResponse(found, null))
                 .orElseThrow(() -> new DepositNotFoundException(transactionRef));

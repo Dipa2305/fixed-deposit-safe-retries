@@ -10,7 +10,7 @@ A small **fake bank** runs inside the same app under `/fake-bank`. The service a
 
 ## Tech
 
-Java 21 · Spring Boot 4.0 · Maven · JUnit 5 · no database (the service is stateless)
+Java 21, Spring Boot 4.0, Maven, JUnit 5. No database; the service is stateless.
 
 ## How to run
 

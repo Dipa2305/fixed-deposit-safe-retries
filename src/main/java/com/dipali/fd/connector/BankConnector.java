@@ -19,11 +19,8 @@ import com.dipali.fd.error.BankTimeoutException;
 import com.dipali.fd.error.BankUnavailableException;
 
 /**
- * Wraps the two bank APIs and turns HTTP-level problems into clear exceptions.
- *
- *  - Status read: retried once on a connection failure (safe, it's only a read).
- *  - Create: NEVER retried. It moves money.
- *  - 503s and timeouts count as failures for the circuit breaker; a 404 from the status API does not.
+ * Calls the bank's create and status APIs and maps HTTP errors to domain exceptions.
+ * Status reads are retried once on a connection failure; create is never retried.
  */
 @Component
 public class BankConnector {
@@ -38,7 +35,6 @@ public class BankConnector {
         this.circuitBreaker = circuitBreaker;
     }
 
-    /** GET /transactions/{ref}. Empty if the bank has never seen this ref. */
     public Optional<BankFdResponse> findTransaction(String ref) {
         circuitBreaker.checkPermission(ref);
         for (int attempt = 1; ; attempt++) {
@@ -50,13 +46,13 @@ public class BankConnector {
                 circuitBreaker.recordSuccess();
                 return Optional.ofNullable(response);
             } catch (HttpClientErrorException.NotFound e) {
-                return Optional.empty(); // normal answer, not a failure
+                return Optional.empty();
             } catch (HttpStatusCodeException e) {
                 circuitBreaker.recordFailure();
                 throw new BankUnavailableException(ref);
             } catch (ResourceAccessException e) {
                 if (isConnectionFailure(e) && attempt < MAX_READ_ATTEMPTS) {
-                    continue; // reads may be retried once on a connection failure
+                    continue;
                 }
                 circuitBreaker.recordFailure();
                 throw new BankUnavailableException(ref);
@@ -67,7 +63,6 @@ public class BankConnector {
         }
     }
 
-    /** POST /fd. Called at most once per request. */
     public BankFdResponse createFd(BankFdRequest request) {
         String ref = request.transactionRef();
         circuitBreaker.checkPermission(ref);
@@ -88,12 +83,11 @@ public class BankConnector {
         } catch (ResourceAccessException e) {
             circuitBreaker.recordFailure();
             if (isConnectionFailure(e)) {
-                throw new BankUnavailableException(ref); // never reached the bank: nothing was opened
+                throw new BankUnavailableException(ref);
             }
-            // Timeout or broken connection after sending: the FD may exist. Outcome unknown.
+            // request may have reached the bank, outcome unknown
             throw new BankTimeoutException(ref);
         } catch (RestClientException e) {
-            // Any other client-side problem after sending: we can't be sure, so treat as unknown.
             circuitBreaker.recordFailure();
             throw new BankTimeoutException(ref);
         }

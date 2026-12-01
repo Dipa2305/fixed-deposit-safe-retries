@@ -8,10 +8,8 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 /**
- * The HTTP client used to talk to the bank. Base URL and timeouts come from configuration.
- *
- * Uses Java's HttpClient, which never re-sends a POST by itself. (The older HttpURLConnection
- * can silently retry a POST after a read timeout, which would break "never retry create".)
+ * RestClient for the bank. Uses the JDK HttpClient because HttpURLConnection may
+ * silently resend a POST after a read timeout.
  */
 @Configuration
 public class BankClientConfig {

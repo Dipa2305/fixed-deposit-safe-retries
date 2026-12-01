@@ -12,10 +12,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-/**
- * Writes exactly one log line per /v1 request: transactionRef, outcome, HTTP status and time taken.
- * Request bodies and account numbers are never logged.
- */
+/** One log line per /v1 request: ref, outcome, status, duration. No request data. */
 @Component
 public class RequestLogFilter extends OncePerRequestFilter {
 
@@ -23,7 +20,6 @@ public class RequestLogFilter extends OncePerRequestFilter {
     private static final String ATTR_REF = "fd.transactionRef";
     private static final String ATTR_OUTCOME = "fd.outcome";
 
-    /** Controllers and the error handler call this so the log line knows the ref and outcome. */
     public static void record(HttpServletRequest request, String transactionRef, String outcome) {
         request.setAttribute(ATTR_REF, transactionRef);
         request.setAttribute(ATTR_OUTCOME, outcome);

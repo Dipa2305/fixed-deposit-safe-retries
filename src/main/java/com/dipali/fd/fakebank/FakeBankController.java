@@ -13,12 +13,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * A pretend bank. Our service must call it over HTTP, like a real external system.
- *
- * Test triggers by amount:
- *   13  -> 200 FAILED, reason INSUFFICIENT_FUNDS (recorded)
- *   500 -> 503 bank down, nothing recorded
- *   999 -> records SUCCESS first, then waits 5 seconds before answering
+ * In-process fake bank. Test triggers by amount:
+ * 13 = insufficient funds, 500 = bank down (503), 999 = slow response (5 s).
  */
 @RestController
 @RequestMapping("/fake-bank")
@@ -53,10 +49,10 @@ public class FakeBankController {
                 : FakeBankFdResponse.success(ref, store.nextFdAccountNumber());
 
         if (!store.saveIfAbsent(record)) {
-            return duplicate(); // someone else created it a moment ago
+            return duplicate();
         }
         if (is(amount, SLOW_AMOUNT)) {
-            sleepQuietly(SLOW_DELAY_MS); // recorded already, but the answer comes late
+            sleepQuietly(SLOW_DELAY_MS);
         }
         return ResponseEntity.ok(record);
     }

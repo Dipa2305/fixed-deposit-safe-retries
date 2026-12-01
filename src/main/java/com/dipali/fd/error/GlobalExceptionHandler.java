@@ -17,7 +17,6 @@ import com.dipali.fd.logging.RequestLogFilter;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-/** Turns every error into the single ErrorResponse shape. */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -49,7 +48,6 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> unexpected(Exception ex, HttpServletRequest request) {
-        // Only the exception type is logged: messages could contain request data.
         log.error("Unexpected error: {} (cause: {})", ex.getClass().getName(),
                 ex.getCause() == null ? "none" : ex.getCause().getClass().getName());
         return error(request, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Something went wrong",

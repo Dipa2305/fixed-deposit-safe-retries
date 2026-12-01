@@ -11,14 +11,9 @@ import com.dipali.fd.config.BankProperties;
 import com.dipali.fd.error.BankUnavailableException;
 
 /**
- * Stops calling the bank after N failed calls in a row (503 or timeout), for a set time.
- *
- * Why a small custom breaker instead of Resilience4j: every request first asks the status API,
- * which normally answers 404. That 404 must not count as a "success", or the failure streak would
- * reset on every request and the breaker would never open. Here a 404 is simply not recorded.
- *
- * After the open period, calls are allowed again. While the streak is still at the threshold
- * (half-open), one more failure opens it again immediately; one success closes it.
+ * Opens after N consecutive bank failures (503 or timeout) and rejects calls for a fixed period.
+ * A 404 from the status API is not recorded, so it doesn't reset the failure streak.
+ * After the open period one more failure reopens it; a success closes it.
  */
 @Component
 public class BankCircuitBreaker {
@@ -36,7 +31,6 @@ public class BankCircuitBreaker {
         this.openDuration = properties.circuitBreaker().openDuration();
     }
 
-    /** Throws right away, without calling the bank, while the breaker is open. */
     public void checkPermission(String transactionRef) {
         if (state() == State.OPEN) {
             throw new BankUnavailableException(transactionRef);
@@ -69,7 +63,6 @@ public class BankCircuitBreaker {
         return openUntil;
     }
 
-    /** Used by tests to start each scenario with a closed breaker. */
     public void reset() {
         recordSuccess();
     }

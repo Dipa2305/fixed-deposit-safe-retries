@@ -8,10 +8,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import org.springframework.stereotype.Component;
 
-/**
- * The fake bank's memory: every transactionRef it has processed, plus call counters
- * so tests can prove how often the bank was called.
- */
+/** In-memory records of the fake bank, plus call counters used by tests. */
 @Component
 public class FakeBankStore {
 
@@ -20,7 +17,6 @@ public class FakeBankStore {
     private final AtomicInteger createCalls = new AtomicInteger();
     private final AtomicInteger statusCalls = new AtomicInteger();
 
-    /** Saves the record only if this ref is new. Returns false if the ref already exists. */
     public boolean saveIfAbsent(FakeBankFdResponse record) {
         return records.putIfAbsent(record.transactionRef(), record) == null;
     }
@@ -53,7 +49,6 @@ public class FakeBankStore {
         return statusCalls.get();
     }
 
-    /** Used by tests to start each scenario with an empty bank. */
     public void reset() {
         records.clear();
         createCalls.set(0);

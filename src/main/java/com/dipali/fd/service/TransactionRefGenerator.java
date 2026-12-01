@@ -5,10 +5,7 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
-/**
- * Builds the bank's 20-character transactionRef from the caller and their key.
- * The same client id + key always gives the same ref, which is what makes retries safe.
- */
+/** Derives a deterministic 20-char bank transactionRef from client id and idempotency key. */
 @Component
 public class TransactionRefGenerator {
 
@@ -16,7 +13,7 @@ public class TransactionRefGenerator {
 
     public String generate(String clientId, String idempotencyKey) {
         String name = clientId + ":" + idempotencyKey;
-        UUID uuid = UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)); // name-based UUID, version 3
+        UUID uuid = UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
         String hex = uuid.toString().replace("-", "");
         return "FD" + hex.substring(0, HEX_CHARS);
     }

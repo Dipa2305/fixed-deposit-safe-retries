@@ -12,10 +12,7 @@ import com.dipali.fd.api.dto.FieldErrorItem;
 import com.dipali.fd.config.DepositProperties;
 import com.dipali.fd.error.RequestValidationException;
 
-/**
- * Checks headers and body. Reports at most one error per field, and never echoes
- * the submitted values (so account numbers can't leak through error messages).
- */
+/** Validates headers and body; one error per field, submitted values are never echoed. */
 @Component
 public class DepositRequestValidator {
 

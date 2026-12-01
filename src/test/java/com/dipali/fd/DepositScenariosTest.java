@@ -21,10 +21,6 @@ import org.springframework.web.client.RestClient;
 import com.dipali.fd.connector.BankCircuitBreaker;
 import com.dipali.fd.fakebank.FakeBankStore;
 
-/**
- * The 11 required scenarios, run against the real app on a fixed port.
- * The fake bank's call counters prove when the bank was (or wasn't) called.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT, properties = "server.port=18080")
 @ExtendWith(OutputCaptureExtension.class)
 class DepositScenariosTest {
@@ -87,7 +83,6 @@ class DepositScenariosTest {
 
     @Test
     void scenario4and5_slowBankGivesPendingThenRetryFindsSuccess() {
-        // Scenario 4: the bank saves the FD but answers after 5 s; we give up after 2 s.
         ResponseEntity<Map> pending = create("s4-key", 999);
 
         assertThat(pending.getStatusCode().value()).isEqualTo(202);
@@ -95,14 +90,14 @@ class DepositScenariosTest {
         String ref = (String) pending.getBody().get("transactionRef");
         assertThat(ref).hasSize(20);
 
-        // Scenario 5: retry with the same key. Found through the status API, no second create.
+        // scenario 5: retry with the same key
         ResponseEntity<Map> retry = create("s4-key", 999);
 
         assertThat(retry.getStatusCode().value()).isEqualTo(200);
         assertThat(retry.getBody())
                 .containsEntry("status", "SUCCESS")
                 .containsEntry("transactionRef", ref);
-        assertThat(bank.createCalls()).isEqualTo(1); // create was never retried
+        assertThat(bank.createCalls()).isEqualTo(1);
     }
 
     @Test
@@ -129,7 +124,7 @@ class DepositScenariosTest {
         assertThat(response.getBody())
                 .containsEntry("reasonCode", "BANK_UNAVAILABLE")
                 .containsEntry("rejectType", "SOFT");
-        assertThat(bank.createCalls()).isEqualTo(createCallsBefore); // bank not called at all
+        assertThat(bank.createCalls()).isEqualTo(createCallsBefore);
         assertThat(bank.statusCalls()).isEqualTo(statusCallsBefore);
         assertThat(circuitBreaker.state()).isEqualTo(BankCircuitBreaker.State.OPEN);
     }
@@ -203,8 +198,6 @@ class DepositScenariosTest {
         assertThat(output.getOut()).contains("deposit method=POST ref=FD");
         assertThat(output.getAll()).doesNotContain(ACCOUNT);
     }
-
-    // ---------- helpers ----------
 
     private ResponseEntity<Map> create(String key, long amount) {
         return post(key, "novio", validBody(amount));
